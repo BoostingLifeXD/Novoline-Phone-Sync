@@ -109,13 +109,14 @@ public class MainActivity extends AppCompatActivity {
                 final String name = player.get("name").getAsString();
                 final String color = player.get("color").getAsString();
                 final double dx = player.get("dx").getAsDouble();
+                final double dy = player.has("dy") ? player.get("dy").getAsDouble() : 0.0;
                 final double dz = player.get("dz").getAsDouble();
 
                 dots.add(new RadarView.Dot(dx, dz, colorValue(color)));
 
                 coords.append(name)
                         .append("  (")
-                        .append(String.format("%.1f, %.1f", dx, dz))
+                        .append(String.format("%.1f, %.1f, %.1f", dx, dy, dz))
                         .append(")\n");
             }
         }
