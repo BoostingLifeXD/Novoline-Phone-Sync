@@ -71,7 +71,7 @@ exit /b 1
 
 :done
 echo.
-echo [DONE] synced with https://github.com/BoostingLifeXD/novoline-phone-sync
+echo [DONE] synced with https://github.com/BoostingLifeXD/Novoline-Phone-Sync
 pause
 exit /b 0
 

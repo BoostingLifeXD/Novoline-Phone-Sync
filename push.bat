@@ -56,7 +56,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [DONE] pushed to https://github.com/BoostingLifeXD/novoline-phone-sync
+echo [DONE] pushed to https://github.com/BoostingLifeXD/Novoline-Phone-Sync
 pause
 exit /b 0
 
