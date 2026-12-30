@@ -127,18 +127,30 @@ public class MainActivity extends AppCompatActivity {
         tvRadarCoords.setText(coords.toString());
     }
 
-    /** Dot colours follow the client's nametag colours. */
+    /** Dot colours come from the client's tab list (team / prefix colour). */
     private int colorValue(String color) {
-        switch (color) {
-            case "target":
-                return 0xFFFF5555;   // RED
-            case "friend":
-                return 0xFF55FFFF;   // AQUA
-            case "team":
-                return 0xFF55FF55;   // GREEN
-            default:
-                return 0xFFFFFFFF;   // WHITE
+        if (color != null) {
+            // New clients send "#RRGGBB".
+            if (color.startsWith("#") && color.length() == 7) {
+                try {
+                    return 0xFF000000 | Integer.parseInt(color.substring(1), 16);
+                } catch (NumberFormatException ignored) {
+                    // fall through
+                }
+            }
+
+            // Older clients sent a category name.
+            switch (color) {
+                case "target":
+                    return 0xFFFF5555;
+                case "friend":
+                    return 0xFF55FFFF;
+                case "team":
+                    return 0xFF55FF55;
+            }
         }
+
+        return 0xFFFFFFFF;
     }
 
     private void renderNotifications(JsonArray notifications) {
