@@ -81,10 +81,12 @@ public class RadarView extends View {
 
         for (Dot dot : dots) {
             // Rotate the relative position by the player's yaw so "up" is the
-            // direction the player is looking.
+            // direction the player is looking. The result is flipped 180° to
+            // match the in-game Radar's orientation (yaw=0 faces +Z, which the
+            // in-game radar draws at the top).
             final double yawRad = Math.toRadians(-yaw);
-            final double rx = dot.dx * Math.cos(yawRad) - dot.dz * Math.sin(yawRad);
-            final double rz = dot.dx * Math.sin(yawRad) + dot.dz * Math.cos(yawRad);
+            final double rx = -(dot.dx * Math.cos(yawRad) - dot.dz * Math.sin(yawRad));
+            final double rz = -(dot.dx * Math.sin(yawRad) + dot.dz * Math.cos(yawRad));
 
             final float mx = (float) (cx + rx / range * radius);
             final float my = (float) (cy + rz / range * radius);
