@@ -18,6 +18,7 @@ import com.google.gson.JsonObject;
 public class MainActivity extends AppCompatActivity {
 
     private TextView tvStatus;
+    private TextView tvLocalIp;
     private RadarView radarView;
     private TextView tvRadarCoords;
     private TextView tvNotifications;
@@ -41,6 +42,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         tvStatus = findViewById(R.id.tvStatus);
+        tvLocalIp = findViewById(R.id.tvLocalIp);
         radarView = findViewById(R.id.radarView);
         tvRadarCoords = findViewById(R.id.tvRadarCoords);
         tvNotifications = findViewById(R.id.tvNotifications);
@@ -55,6 +57,74 @@ public class MainActivity extends AppCompatActivity {
         final Button stop = findViewById(R.id.btnStop);
         stop.setOnClickListener(v -> stopService(
                 new android.content.Intent(this, SyncService.class)));
+
+        tvLocalIp.setText("本机 IP: " + localIp());
+    }
+
+    /** Current Wi-Fi IPv4 address, shown so you can enter it in the client. */
+    private String localIp() {
+        try {
+            final java.util.Enumeration<java.net.NetworkInterface> interfaces =
+                    java.net.NetworkInterface.getNetworkInterfaces();
+            final String wlanIp = firstIpv4(interfaces);
+
+            if (wlanIp != null) {
+                return wlanIp;
+            }
+
+            // fall back to any non-loopback IPv4
+            for (java.util.Enumeration<java.net.NetworkInterface> e =
+                    java.net.NetworkInterface.getNetworkInterfaces(); e.hasMoreElements(); ) {
+                final java.net.NetworkInterface intf = e.nextElement();
+                final String ip = intfIpv4(intf);
+
+                if (ip != null) {
+                    return ip;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        return "未知";
+    }
+
+    /** Prefers the wlan0 interface; otherwise null. */
+    private String firstIpv4(java.util.Enumeration<java.net.NetworkInterface> interfaces) {
+        while (interfaces.hasMoreElements()) {
+            final java.net.NetworkInterface intf = interfaces.nextElement();
+
+            if (intf.getName() != null && intf.getName().startsWith("wlan")) {
+                final String ip = intfIpv4(intf);
+
+                if (ip != null) {
+                    return ip;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private String intfIpv4(java.net.NetworkInterface intf) {
+        try {
+            if (!intf.isUp() || intf.isLoopback()) {
+                return null;
+            }
+
+            final java.util.Enumeration<java.net.InetAddress> addresses = intf.getInetAddresses();
+
+            while (addresses.hasMoreElements()) {
+                final java.net.InetAddress address = addresses.nextElement();
+
+                if (!address.isLoopbackAddress()
+                        && address instanceof java.net.Inet4Address) {
+                    return address.getHostAddress();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        return null;
     }
 
     @Override

@@ -20,6 +20,14 @@
             android:textColor="#FF8A8AFF"
             android:textSize="14sp" />
 
+        <TextView
+            android:id="@+id/tvLocalIp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:textColor="#FFB0B0B0"
+            android:textSize="12sp" />
+
         <cc.novoline.phone.RadarView
             android:id="@+id/radarView"
             android:layout_width="match_parent"
