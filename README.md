@@ -49,12 +49,29 @@ adb install app\build\outputs\apk\debug\app-debug.apk
 
 ## 构建
 
-需要 Android SDK (platform 31)、Gradle 8.7、JDK 17。本机工具在 `E:\SRC\android-tools`。
+需要 Android SDK (platform 31)、Gradle 8.7、JDK 17。
 
 ```
-cd E:\SRC\novoline-phone
 gradle assembleDebug
 ```
+
+协议解析器有 JVM 单元测试，可以运行：
+
+```
+gradle test
+```
+
+如果 `gradle` 不在 PATH 中，可以使用本机 Gradle 8.7 安装目录，并把
+`GRADLE_USER_HOME` 指向 E 盘缓存目录。
+
+## 服务限制与断开处理
+
+- 只接受精确的 `POST /sync` 请求，`/syncxxx` 会返回 404；其他格式错误的请求返回 400；
+- 请求头上限为 16 KiB，请求体上限为 512 KiB；超限返回 413；
+- 每个连接的读超时为 5 秒；超时返回 408；
+- 同时最多处理 4 个请求，等待队列最多 32 个连接；队列满时返回 503；
+- 仅含 `hide` 字段的请求继续保留上一份快照，同时刷新连接时间，兼容旧客户端；
+- 超过 5 秒没有有效同步时，界面会重置雷达、坐标、通知和 HUD 文本；停止服务会清理连接状态和快照。
 
 ## JSON 协议（/sync）
 
