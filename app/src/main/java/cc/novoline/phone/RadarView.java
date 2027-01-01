@@ -56,9 +56,9 @@ public class RadarView extends View {
     }
 
     public void setDots(Dot[] dots, double range, float yaw) {
-        this.dots = dots == null ? new Dot[0] : dots;
-        this.range = range <= 0 ? 30.0 : range;
-        this.yaw = yaw;
+        this.dots = dots == null ? new Dot[0] : dots.clone();
+        this.range = Double.isFinite(range) && range > 0.0 ? range : 30.0;
+        this.yaw = Float.isFinite(yaw) ? yaw : 0.0F;
         invalidate();
     }
 
@@ -67,6 +67,11 @@ public class RadarView extends View {
         final int w = getWidth();
         final int h = getHeight();
         final int size = Math.min(w, h);
+
+        if (size <= 0) {
+            return;
+        }
+
         final float left = (w - size) / 2.0F;
         final float top = (h - size) / 2.0F;
 
@@ -78,13 +83,19 @@ public class RadarView extends View {
         canvas.drawLine(left, cy, left + size, cy, grid);
 
         final float radius = size / 2.0F;
+        final double yawRad = Math.toRadians(-(yaw % 360.0F));
+        canvas.save();
+        canvas.clipRect(left, top, left + size, top + size);
 
         for (Dot dot : dots) {
+            if (dot == null || !Double.isFinite(dot.dx) || !Double.isFinite(dot.dz)) {
+                continue;
+            }
+
             // Rotate the relative position by the player's yaw so "up" is the
             // direction the player is looking. The result is flipped 180° to
             // match the in-game Radar's orientation (yaw=0 faces +Z, which the
             // in-game radar draws at the top).
-            final double yawRad = Math.toRadians(-yaw);
             final double rx = -(dot.dx * Math.cos(yawRad) - dot.dz * Math.sin(yawRad));
             final double rz = -(dot.dx * Math.sin(yawRad) + dot.dz * Math.cos(yawRad));
 
@@ -98,5 +109,7 @@ public class RadarView extends View {
             dotPaint.setColor(dot.color);
             canvas.drawCircle(mx, my, 4.0F, dotPaint);
         }
+
+        canvas.restore();
     }
 }

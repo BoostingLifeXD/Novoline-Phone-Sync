@@ -12,6 +12,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.util.Locale;
+
 /**
  * Shows the latest Radar / notification / HUD snapshot pushed by the PC client.
  */
@@ -59,6 +61,7 @@ public class MainActivity extends AppCompatActivity {
                 new android.content.Intent(this, SyncService.class)));
 
         tvLocalIp.setText("本机 IP: " + localIp());
+        clearRenderedSnapshot();
     }
 
     /** Current Wi-Fi IPv4 address, shown so you can enter it in the client. */
@@ -73,13 +76,17 @@ public class MainActivity extends AppCompatActivity {
             }
 
             // fall back to any non-loopback IPv4
-            for (java.util.Enumeration<java.net.NetworkInterface> e =
-                    java.net.NetworkInterface.getNetworkInterfaces(); e.hasMoreElements(); ) {
-                final java.net.NetworkInterface intf = e.nextElement();
-                final String ip = intfIpv4(intf);
+            final java.util.Enumeration<java.net.NetworkInterface> allInterfaces =
+                    java.net.NetworkInterface.getNetworkInterfaces();
 
-                if (ip != null) {
-                    return ip;
+            if (allInterfaces != null) {
+                while (allInterfaces.hasMoreElements()) {
+                    final java.net.NetworkInterface intf = allInterfaces.nextElement();
+                    final String ip = intfIpv4(intf);
+
+                    if (ip != null) {
+                        return ip;
+                    }
                 }
             }
         } catch (Exception ignored) {
@@ -90,6 +97,10 @@ public class MainActivity extends AppCompatActivity {
 
     /** Prefers the wlan0 interface; otherwise null. */
     private String firstIpv4(java.util.Enumeration<java.net.NetworkInterface> interfaces) {
+        if (interfaces == null) {
+            return null;
+        }
+
         while (interfaces.hasMoreElements()) {
             final java.net.NetworkInterface intf = interfaces.nextElement();
 
@@ -140,26 +151,35 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void render() {
+        final long now = System.currentTimeMillis();
         final JsonObject snapshot = SyncService.latest;
 
-        if (snapshot == null || System.currentTimeMillis() - SyncService.lastSyncAt > 5000L) {
+        if (!SyncService.isConnectionFresh(now) || snapshot == null) {
+            SyncService.connected = false;
             tvStatus.setText("等待客户端连接...");
+            clearRenderedSnapshot();
             return;
         }
 
         tvStatus.setText("已连接 · 实时同步中");
+        renderRadar(objectValue(snapshot, "radar"));
+        renderNotifications(arrayValue(snapshot, "notifications"));
+        renderHud(objectValue(snapshot, "hud"));
+    }
 
-        renderRadar(snapshot.getAsJsonObject("radar"));
-        renderNotifications(snapshot.getAsJsonArray("notifications"));
+    private void renderHud(JsonObject hud) {
+        tvUserInfo.setText(stringValue(hud, "userinfo", ""));
+        renderPotions(arrayValue(hud, "potions"));
+        renderArmor(arrayValue(hud, "armor"));
+    }
 
-        final JsonObject hud = snapshot.getAsJsonObject("hud");
-
-        if (hud != null) {
-            final JsonElement userinfo = hud.get("userinfo");
-            tvUserInfo.setText(userinfo == null ? "" : userinfo.getAsString());
-            renderPotions(hud.getAsJsonArray("potions"));
-            renderArmor(hud.getAsJsonArray("armor"));
-        }
+    private void clearRenderedSnapshot() {
+        radarView.setDots(null, 30.0, 0.0F);
+        tvRadarCoords.setText("");
+        tvNotifications.setText("");
+        tvPotions.setText("");
+        tvUserInfo.setText("");
+        tvArmor.setText("");
     }
 
     private void renderRadar(JsonObject radar) {
@@ -169,30 +189,38 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        final JsonArray players = radar.getAsJsonArray("players");
+        final JsonArray players = arrayValue(radar, "players");
         final java.util.List<RadarView.Dot> dots = new java.util.ArrayList<>();
         final StringBuilder coords = new StringBuilder();
 
         if (players != null) {
             for (JsonElement element : players) {
+                if (element == null || !element.isJsonObject()) {
+                    continue;
+                }
+
                 final JsonObject player = element.getAsJsonObject();
-                final String name = player.get("name").getAsString();
-                final String color = player.get("color").getAsString();
-                final double dx = player.get("dx").getAsDouble();
-                final double dy = player.has("dy") ? player.get("dy").getAsDouble() : 0.0;
-                final double dz = player.get("dz").getAsDouble();
+                final Double dx = finiteNumber(player, "dx");
+                final Double dz = finiteNumber(player, "dz");
+
+                if (dx == null || dz == null) {
+                    continue;
+                }
+
+                final String name = stringValue(player, "name", "");
+                final String color = stringValue(player, "color", "");
+                final double dy = numberValue(player, "dy", 0.0);
 
                 dots.add(new RadarView.Dot(dx, dz, colorValue(color)));
-
                 coords.append(name)
                         .append("  (")
-                        .append(String.format("%.1f, %.1f, %.1f", dx, dy, dz))
+                        .append(String.format(Locale.US, "%.1f, %.1f, %.1f", dx, dy, dz))
                         .append(")\n");
             }
         }
 
-        final double range = radar.has("range") ? radar.get("range").getAsDouble() : 30.0;
-        final float yaw = radar.has("yaw") ? radar.get("yaw").getAsFloat() : 0.0F;
+        final double range = numberValue(radar, "range", 30.0);
+        final float yaw = (float) numberValue(radar, "yaw", 0.0);
 
         radarView.setDots(dots.toArray(new RadarView.Dot[0]), range, yaw);
         tvRadarCoords.setText(coords.toString());
@@ -218,6 +246,8 @@ public class MainActivity extends AppCompatActivity {
                     return 0xFF55FFFF;
                 case "team":
                     return 0xFF55FF55;
+                default:
+                    break;
             }
         }
 
@@ -229,10 +259,15 @@ public class MainActivity extends AppCompatActivity {
 
         if (notifications != null) {
             for (JsonElement element : notifications) {
-                final JsonObject n = element.getAsJsonObject();
-                builder.append('[').append(n.get("type").getAsString()).append("] ")
-                        .append(n.get("title").getAsString()).append(": ")
-                        .append(n.get("message").getAsString()).append('\n');
+                if (element == null || !element.isJsonObject()) {
+                    continue;
+                }
+
+                final JsonObject notification = element.getAsJsonObject();
+                builder.append('[').append(stringValue(notification, "type", ""))
+                        .append("] ").append(stringValue(notification, "title", ""))
+                        .append(": ").append(stringValue(notification, "message", ""))
+                        .append('\n');
             }
         }
 
@@ -244,12 +279,17 @@ public class MainActivity extends AppCompatActivity {
 
         if (potions != null) {
             for (JsonElement element : potions) {
-                final JsonObject p = element.getAsJsonObject();
-                final int seconds = p.get("duration").getAsInt() / 20;
-                builder.append(p.get("name").getAsString())
-                        .append(" x ").append(p.get("level").getAsInt())
+                if (element == null || !element.isJsonObject()) {
+                    continue;
+                }
+
+                final JsonObject potion = element.getAsJsonObject();
+                final int duration = Math.max(0, intValue(potion, "duration", 0));
+                final int seconds = duration / 20;
+                builder.append(stringValue(potion, "name", ""))
+                        .append(" x ").append(intValue(potion, "level", 0))
                         .append("  ").append(seconds / 60).append(':')
-                        .append(String.format("%02d", seconds % 60)).append('\n');
+                        .append(String.format(Locale.US, "%02d", seconds % 60)).append('\n');
             }
         }
 
@@ -261,13 +301,87 @@ public class MainActivity extends AppCompatActivity {
 
         if (armor != null) {
             for (JsonElement element : armor) {
-                final JsonObject a = element.getAsJsonObject();
-                builder.append(a.get("name").getAsString())
-                        .append("  ").append(a.get("damage").getAsInt())
-                        .append('/').append(a.get("maxDamage").getAsInt()).append('\n');
+                if (element == null || !element.isJsonObject()) {
+                    continue;
+                }
+
+                final JsonObject item = element.getAsJsonObject();
+                builder.append(stringValue(item, "name", ""))
+                        .append("  ").append(intValue(item, "damage", 0))
+                        .append('/').append(intValue(item, "maxDamage", 0)).append('\n');
             }
         }
 
         tvArmor.setText(builder.toString());
+    }
+
+    private JsonObject objectValue(JsonObject object, String name) {
+        if (object == null) {
+            return null;
+        }
+
+        final JsonElement element = object.get(name);
+        return element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
+    }
+
+    private JsonArray arrayValue(JsonObject object, String name) {
+        if (object == null) {
+            return null;
+        }
+
+        final JsonElement element = object.get(name);
+        return element != null && element.isJsonArray() ? element.getAsJsonArray() : null;
+    }
+
+    private String stringValue(JsonObject object, String name, String fallback) {
+        if (object == null) {
+            return fallback;
+        }
+
+        final JsonElement element = object.get(name);
+
+        if (element == null || !element.isJsonPrimitive()) {
+            return fallback;
+        }
+
+        try {
+            return element.getAsString();
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
+    }
+
+    private double numberValue(JsonObject object, String name, double fallback) {
+        final Double value = finiteNumber(object, name);
+        return value == null ? fallback : value;
+    }
+
+    private Double finiteNumber(JsonObject object, String name) {
+        if (object == null) {
+            return null;
+        }
+
+        final JsonElement element = object.get(name);
+
+        if (element == null || !element.isJsonPrimitive()) {
+            return null;
+        }
+
+        try {
+            final double value = element.getAsDouble();
+            return Double.isFinite(value) ? value : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private int intValue(JsonObject object, String name, int fallback) {
+        final Double value = finiteNumber(object, name);
+
+        if (value == null || value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            return fallback;
+        }
+
+        return value.intValue();
     }
 }
